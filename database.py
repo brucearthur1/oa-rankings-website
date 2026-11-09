@@ -1,5 +1,7 @@
 import pandas as pd
-from database_connection import connection
+# from database_connection import connection
+from database_postgres_connection import connection
+
 from datetime import datetime, timedelta, date
 import logging
 import pytz  # Import pytz for timezone handling
@@ -53,7 +55,7 @@ def calc_average(full_name, event_date_dt):
             and results.race_points > 10
         GROUP BY athletes.eligible
         """
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute(query, (full_name, start_date, event_date))
         data = cursor.fetchone()
@@ -131,9 +133,9 @@ def confirm_discipline(year):
             FROM winning_times_compared 
             WHERE is_sprint = 1
             )
-            and year(date) = %s
+            and EXTRACT(YEAR FROM date)::integer = %s
         """
-        cursor.execute(query, (year))
+        cursor.execute(query, (year,))
         connection.commit()
         print(f"Disciplines updated for { year }")
     
@@ -165,13 +167,13 @@ def delete_from_results(short_desc):
 
 
 def get_sheets_from_event(list, year):
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = """
             SELECT events.short_file 
             FROM events LEFT JOIN results ON events.short_file = results.race_code 
             WHERE list = %s
-            AND year(date) = %s
+            AND EXTRACT(YEAR FROM events.date)::integer = %s
             AND results.id IS NULL
         """
         cursor.execute(query, (list, year))
@@ -183,7 +185,7 @@ def get_sheets_from_event(list, year):
 
 
 def get_latest_WRE_date():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = "SELECT max(date) FROM events WHERE short_file = 'WRE';"         
         cursor.execute(query)
@@ -258,7 +260,7 @@ def insert_new_results(race_times):
 
 
 def load_athletes_from_db():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute("SELECT * FROM athletes LEFT JOIN clubs ON athletes.club_id = clubs.id WHERE nationality_code = 'AUS' AND last_event_date is not NULL order by last_event_date desc, athletes.family, athletes.given")
         result = cursor.fetchall()
@@ -268,10 +270,10 @@ def load_athletes_from_db():
         return athletes
 
 def load_athlete_from_db(id):
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         # Define the query with a placeholder 
-        query = "SELECT * FROM athletes LEFT JOIN clubs ON athletes.club_id = clubs.id WHERE nationality_code = 'AUS' AND athletes.id = %s" 
+        query = "SELECT athletes.*, clubs.club_name, clubs.state FROM athletes LEFT JOIN clubs ON athletes.club_id = clubs.id WHERE athletes.nationality_code = 'AUS' AND athletes.id = %s"
         #Execute the query with the parameter 
         cursor.execute(query, (id,)) 
         # Fetch the results 
@@ -285,7 +287,7 @@ def load_athlete_from_db(id):
 
 def load_athletes_from_results():
     query = "SELECT results.*, athletes.id as athlete_id, athletes.eligible, clubs.* FROM results LEFT JOIN athletes ON results.full_name = athletes.full_name LEFT JOIN clubs ON athletes.club_id = clubs.id "
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute(query)
         data = cursor.fetchall()
@@ -307,9 +309,9 @@ def load_latest_event_date(full_name):
         where
             results.full_name = %s
         """
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
-        cursor.execute(query, full_name)
+        cursor.execute(query, (full_name,))
         data = cursor.fetchone()
     return data['event_date']
 
@@ -317,7 +319,7 @@ def load_latest_event_date(full_name):
 
 def load_unmatched_athletes():
     query = "SELECT results.*, events.list FROM results INNER JOIN events ON results.race_code = events.short_desc LEFT JOIN athletes ON results.full_name = athletes.full_name WHERE athletes.full_name is NULL ORDER BY results.full_name;"
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute(query)
         data = cursor.fetchall()
@@ -351,7 +353,7 @@ def load_aus_scores(mylist, start_date, end_date):
             AND LOWER(%s) = events.list
         )
         """
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute(aus_stats_query, (start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'), mylist, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'), mylist))
         data = cursor.fetchone()
@@ -374,7 +376,7 @@ def load_aus_scores_aus(mylist, start_date, end_date):
         AND race_points > 10
         AND LOWER(%s) = events.list
         """
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute(aus_stats_query, (start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'), mylist))
         data = cursor.fetchone()
@@ -398,7 +400,7 @@ def load_wre_scores(mylist, start_date, end_date):
         AND LOWER(%s) = events.list
         """
 
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute(wre_athletes_query, (start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'), mylist))
         data = cursor.fetchall()
@@ -417,7 +419,7 @@ def load_wre_scores(mylist, start_date, end_date):
         AND LOWER(%s) = events.list
         """
 
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute(wre_stats_query, (start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'), mylist))
         data = cursor.fetchone()
@@ -442,7 +444,7 @@ def update_to_athlete_db(id, update):
 
 
 def load_age_grade_records_lists():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = """
             SELECT 
@@ -467,7 +469,7 @@ def load_age_grade_records_lists():
     
 
 def load_approaching_milestones():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = """
             WITH all_races AS (
@@ -521,7 +523,7 @@ def load_approaching_milestones():
             SELECT *
             FROM ranked_races
             WHERE rank_position = 1
-                AND date > DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)
+                AND date > (CURRENT_DATE - INTERVAL '90 days')
                 AND (
                     race_count + 1 IN (10, 25, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500)
                     OR race_count + 2 IN (10, 25, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500)
@@ -536,7 +538,7 @@ def load_approaching_milestones():
 
 
 def load_athlete_ranking_history(athlete_id, effective_date):
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = """
             SELECT snapshot_date, discipline, list, ranking, ranking_points FROM ranking_history 
@@ -549,7 +551,7 @@ def load_athlete_ranking_history(athlete_id, effective_date):
 
 # load athletes from db where IOF ID is not null and photo is null
 def load_athletes_with_iof_id():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = "SELECT * FROM athletes WHERE iof_id IS NOT NULL AND has_iof_photo = 'N'"
         cursor.execute(query)
@@ -562,18 +564,18 @@ def load_athletes_with_iof_id():
 
 def load_event_date(race_code):
     query = "SELECT id, date, ip, list from events WHERE short_desc = %s"
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
-        cursor.execute(query, race_code)
+        cursor.execute(query, (race_code,))
         event = cursor.fetchone()
     return event
 
 
 def load_event_stats(short_desc):
     query = "SELECT * FROM event_stats inner join events on events.id = event_stats.id WHERE short_desc = %s"
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
-        cursor.execute(query, short_desc)
+        cursor.execute(query, (short_desc,))
         stats = cursor.fetchone()
     return stats
 
@@ -598,7 +600,7 @@ def load_event_from_db(short_file):
         raise ValueError("The short_file parameter is None or empty.")
     
     try:
-        connection.autocommit(True)
+        connection.autocommit = True
         with connection.cursor() as cursor:
             #logging.debug(f"Executing query1: {query1} with parameter: {short_file}")
             cursor.execute(query1, (short_file,))
@@ -619,7 +621,7 @@ def load_event_from_db(short_file):
 
 
 def load_events_from_db():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute("SELECT * FROM events order by date desc")
         result = cursor.fetchall()
@@ -636,7 +638,7 @@ def load_events_from_db():
         return events, race_codes
 
 def load_high_scores_lists():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = """
             SELECT a.id as athlete_id, a.full_name, e.list, e.discipline, e.date, e.long_desc, e.short_desc, r.race_points as race_points
@@ -654,15 +656,15 @@ def load_high_scores_lists():
 
 
 def load_participation_lists():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = """
-            SELECT a.id as athlete_id, a.full_name, e.list, e.discipline, count(*) as races, YEAR(e.date) as year
+            SELECT a.id as athlete_id, a.full_name, e.list, e.discipline, count(*) as races, EXTRACT(YEAR FROM e.date)::integer as year
             FROM athletes a
             INNER JOIN results r ON a.full_name = r.full_name
             INNER JOIN events e ON e.short_desc = r.race_code
             WHERE a.eligible = 'Y'
-            GROUP BY a.id, a.full_name, e.list, e.discipline, YEAR(e.date) 
+            GROUP BY a.id, a.full_name, e.list, e.discipline, EXTRACT(YEAR FROM e.date)::integer
         """
         cursor.execute(query)
         athletes = cursor.fetchall()
@@ -670,15 +672,15 @@ def load_participation_lists():
 
 
 def load_race_tmp(race_code):
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
-        cursor.execute("SELECT * from race_tmp where race_code = %s ORDER BY place",race_code)
+        cursor.execute("SELECT * from race_tmp where race_code = %s ORDER BY place", (race_code,))
         result = cursor.fetchall()
         return result
 
 
 def load_races_by_athlete():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = """
             WITH ranked_results AS (
@@ -687,28 +689,28 @@ def load_races_by_athlete():
                     e.date,
                     e.long_desc, 
                     e.short_desc, 
-                    CAST(r.race_points AS UNSIGNED) AS race_points,
-                    ROW_NUMBER() OVER (PARTITION BY r.full_name ORDER BY CAST(r.race_points AS UNSIGNED) DESC) AS rn
+                    CAST(r.race_points AS NUMERIC) AS race_points,
+                    ROW_NUMBER() OVER (PARTITION BY r.full_name ORDER BY CAST(r.race_points AS NUMERIC) DESC) AS rn
                 FROM results r
                 INNER JOIN events e ON r.race_code = e.short_desc
                 JOIN (
-                    SELECT full_name, MAX(CAST(race_points AS UNSIGNED)) AS max_race_points
+                    SELECT full_name, MAX(CAST(race_points AS NUMERIC)) AS max_race_points
                     FROM results 
                     GROUP BY full_name
                 ) AS max_results
-                ON r.full_name = max_results.full_name AND CAST(r.race_points AS UNSIGNED) = max_results.max_race_points
+                ON r.full_name = max_results.full_name AND CAST(r.race_points AS NUMERIC) = max_results.max_race_points
             ),
             stats as (
                 SELECT 
                     results.full_name,
                     athletes.id AS athlete_id,
                     COUNT(results.id) AS race_count,
-                    SUM(race_points) AS total_points,
-                    AVG(CASE WHEN race_points > 0 THEN race_points END) AS avg_points,
-                    MAX(CAST(race_points AS UNSIGNED)) AS max_points,
+                    SUM(CAST(results.race_points AS NUMERIC)) AS total_points,
+                    AVG(CASE WHEN CAST(results.race_points AS NUMERIC) > 0 THEN CAST(results.race_points AS NUMERIC) END) AS avg_points,
+                    MAX(CAST(results.race_points AS NUMERIC)) AS max_points,
                     MIN(place) AS best_place,
                     COUNT(CASE WHEN place = 1 THEN 1 END) AS race_wins,
-                    ROUND(COUNT(CASE WHEN race_points = 0 THEN 1 END) / COUNT(results.id) * 100, 1) AS dnf_rate,
+                    ROUND(COUNT(CASE WHEN CAST(results.race_points AS NUMERIC) = 0 THEN 1 END)::numeric / COUNT(results.id) * 100, 1) AS dnf_rate,
                     MIN(events.date) AS since_date
                 FROM results
                 INNER JOIN athletes ON results.full_name = athletes.full_name
@@ -744,7 +746,7 @@ def load_rankings_from_db(effective_date, age_grade=False):
     if effective_date is None:
         effective_date = datetime.now(sydney_tz).date()
     effective_date_str = effective_date.strftime('%Y-%m-%d')
-    connection.autocommit(True)
+    connection.autocommit = True
     if age_grade:
         select_query = """
             SELECT 
@@ -765,9 +767,9 @@ def load_rankings_from_db(effective_date, age_grade=False):
                 INNER JOIN	athletes ON results.full_name = athletes.full_name	AND athletes.eligible = 'Y'
                 INNER JOIN	events ON results.race_code = events.short_desc
                 LEFT JOIN	clubs ON athletes.club_id = clubs.id
-                LEFT JOIN age_grades ON athletes.gender = age_grades.gender AND  (year(%s) - athletes.yob) = age_grades.age
+                LEFT JOIN age_grades ON athletes.gender = age_grades.gender AND (EXTRACT(YEAR FROM %s::date)::integer - athletes.yob) = age_grades.age
             WHERE
-                events.date <= %s
+                events.date <= %s::date
             ORDER BY events.date desc;
                         """
     else:
@@ -790,14 +792,14 @@ def load_rankings_from_db(effective_date, age_grade=False):
                 INNER JOIN	events ON results.race_code = events.short_desc
                 LEFT JOIN	clubs ON athletes.club_id = clubs.id
             WHERE
-                events.date <= %s
+                events.date <= %s::date
             ORDER BY athletes.id;
                         """
     with connection.cursor() as cursor:
         if age_grade:
             cursor.execute(select_query, (effective_date_str, effective_date_str) )
         else:
-            cursor.execute(select_query, effective_date_str )
+            cursor.execute(select_query, (effective_date_str,))
         result = cursor.fetchall()
         rankings = []
         for row in result:
@@ -808,7 +810,7 @@ def load_rankings_from_db(effective_date, age_grade=False):
 
 
 def load_ranking_leaders_lists():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = """
             SELECT snapshot_date, discipline, list, athlete_id, full_name, ranking, ranking_points FROM ranking_history
@@ -823,7 +825,7 @@ def load_ranking_leaders_lists():
 
 
 def load_recent_milestones():
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         query = """
             select * from
@@ -868,7 +870,7 @@ def load_recent_milestones():
                 ORDER BY 
                     athlete_id, list, discipline, date, race_count
             ) all_races
-            where date > DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)
+            where date > (CURRENT_DATE - INTERVAL '90 days')
                 and race_count in (10, 25, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500)
             order by race_count desc, discipline, has_iof_photo desc
         """
@@ -878,7 +880,7 @@ def load_recent_milestones():
 
 
 def load_results_by_athlete(full_name, effective_date):
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute("SELECT * FROM results INNER JOIN events ON results.race_code = events.short_desc WHERE results.full_name = %s and events.date <= %s ORDER BY events.date DESC;", (full_name, effective_date))
         result = cursor.fetchall()
@@ -889,9 +891,9 @@ def load_results_by_athlete(full_name, effective_date):
 
 
 def load_results_for_all_athletes(effective_date):
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
-        cursor.execute("SELECT events.date, results.race_points, events.list, events.discipline, results.full_name, athletes.yob FROM results INNER JOIN events ON results.race_code = events.short_desc INNER JOIN athletes ON athletes.full_name = results.full_name WHERE athletes.eligible = 'Y' and events.date <= %s ORDER BY events.date DESC;", effective_date)
+        cursor.execute("SELECT events.date, results.race_points, events.list, events.discipline, results.full_name, athletes.yob FROM results INNER JOIN events ON results.race_code = events.short_desc INNER JOIN athletes ON athletes.full_name = results.full_name WHERE athletes.eligible = 'Y' and events.date <= %s ORDER BY events.date DESC;", (effective_date,))
         result = cursor.fetchall()
         results = []
         for row in result:
@@ -974,9 +976,9 @@ def reload_age_records():
                                 ON a.id = rh.athlete_id AND a.yob IS NOT NULL
                             INNER JOIN age_grades ag 
                                 ON ag.gender = a.gender 
-                                AND ag.age = YEAR(rh.snapshot_date) - a.yob
+                                AND ag.age = EXTRACT(YEAR FROM rh.snapshot_date)::integer - a.yob
                             WHERE rh.ranking_points > (3500 * ag.age_adjustment ) 
-                                AND YEAR(rh.snapshot_date) > a.yob
+                                AND EXTRACT(YEAR FROM rh.snapshot_date)::integer > a.yob
                         )
                         SELECT 
                             age,
@@ -1115,7 +1117,7 @@ def store_events(data_to_insert):
         for event in data_to_insert:
         
             select_query = "SELECT * FROM `events` WHERE `short_desc` = %s" 
-            cursor.execute(select_query, event[1]) 
+            cursor.execute(select_query, (event[1],))
             result = cursor.fetchone() 
             if result:
                 print(f"Event '{event[2]}' already exists in the database.") 
@@ -1410,7 +1412,7 @@ def store_new_results(data_to_insert):
                     # check if athlete exists.  If not, add them to the athletes table 
                     # Check if the athlete exists 
                     select_query = "SELECT * FROM `athletes` WHERE `full_name` = %s" 
-                    cursor.execute(select_query, result[2]) 
+                    cursor.execute(select_query, (result[2],))
                     #connection.commit()
                     #print("check athlete exists time:", datetime.now())
                 
@@ -1445,7 +1447,7 @@ def store_new_results(data_to_insert):
                         if result[0] != prev_event:
                             # Fetch the event date
                             select_query = "SELECT date FROM events WHERE short_desc = %s"
-                            cursor.execute(select_query, result[0])
+                            cursor.execute(select_query, (result[0],))
                             #connection.commit()
 
                             #print("fetch event date result time:", datetime.now())
@@ -1474,9 +1476,9 @@ def store_new_results(data_to_insert):
 
 def test_race_exist(race_code):
     race_exists = False
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
-        cursor.execute("SELECT * from events where short_desc = %s ", race_code)
+        cursor.execute("SELECT * from events where short_desc = %s ", (race_code,))
         result = cursor.fetchone()
         if result:
             race_exists = True
@@ -1484,11 +1486,11 @@ def test_race_exist(race_code):
 
 
 def test_race_results_exist(race_code):
-    connection.autocommit(True)
+    connection.autocommit = True
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT 1 FROM results WHERE race_code = %s LIMIT 1",
-            race_code
+            (race_code,)
         )
         return cursor.fetchone() is not None
 

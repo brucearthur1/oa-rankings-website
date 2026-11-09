@@ -12,3 +12,4 @@ selenium
 webdriver-manager
 pytz==2025.1
 cryptography
+psycopg[binary]
