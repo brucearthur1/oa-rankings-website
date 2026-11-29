@@ -1116,7 +1116,7 @@ def store_events(data_to_insert):
     with connection.cursor() as cursor:
         for event in data_to_insert:
         
-            select_query = "SELECT * FROM `events` WHERE `short_desc` = %s" 
+            select_query = "SELECT * FROM events WHERE short_desc = %s"
             cursor.execute(select_query, (event[1],))
             result = cursor.fetchone() 
             if result:
@@ -1382,7 +1382,7 @@ def store_new_results(data_to_insert):
         with connection.cursor() as cursor:
             for result in data_to_insert:
 
-                select_query = "SELECT * FROM `results` WHERE `race_code` = %s and full_name = %s" 
+                select_query = "SELECT * FROM results WHERE race_code = %s and full_name = %s"
                 cursor.execute(select_query, (result[0], result[2]))
                 #connection.commit() 
                 #print("existing result check, time:", datetime.now())
@@ -1411,7 +1411,7 @@ def store_new_results(data_to_insert):
 
                     # check if athlete exists.  If not, add them to the athletes table 
                     # Check if the athlete exists 
-                    select_query = "SELECT * FROM `athletes` WHERE `full_name` = %s" 
+                    select_query = "SELECT * FROM athletes WHERE full_name = %s"
                     cursor.execute(select_query, (result[2],))
                     #connection.commit()
                     #print("check athlete exists time:", datetime.now())
@@ -1432,8 +1432,8 @@ def store_new_results(data_to_insert):
                                 gender = None
 
                             # Insert the new athlete 
-                            insert_query = """ INSERT INTO `athletes` ( 
-                            `eventor_id`, `full_name`, `given`, `family`, `gender`, `yob`, `nationality_code`, `club_id`, `eligible`, `last_event_date` 
+                            insert_query = """ INSERT INTO athletes (
+                            eventor_id, full_name, given, family, gender, yob, nationality_code, club_id, eligible, last_event_date
                             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) """ 
                             cursor.execute(insert_query, ( None, result[2], given_name, family_name, gender, None, 'AUS', None, 'Y', None )) 
                             #connection.commit() 
