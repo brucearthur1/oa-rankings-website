@@ -1187,7 +1187,7 @@ def store_race_from_excel(sheetname, data_to_insert):
             update_query = """
                 UPDATE athletes
                 SET last_event_date = %s
-                WHERE IFNULL(last_event_date, '0000-01-01') < %s
+                WHERE (last_event_date IS NULL OR last_event_date < %s)
                 AND full_name = %s
                 """
 
@@ -1234,7 +1234,7 @@ def store_race_tmp_from_excel(sheetname, data_to_insert):
             update_query = """
                 UPDATE athletes
                 SET last_event_date = %s
-                WHERE IFNULL(last_event_date, '0000-01-01') < %s
+                WHERE (last_event_date IS NULL OR last_event_date < %s)
                 AND full_name = %s
                 """
             cursor.execute(update_query, (event_date['date'], event_date['date'], item[1]))
@@ -1285,7 +1285,7 @@ def store_race_tmp(short_desc, data_to_insert):
                 update_query = """
                     UPDATE athletes
                     SET last_event_date = %s
-                    WHERE IFNULL(last_event_date, '0000-01-01') < %s
+                    WHERE (last_event_date IS NULL OR last_event_date < %s)
                     AND full_name = %s
                     """
                 cursor.execute(update_query, (event_date['date'], event_date['date'], item[1]))
@@ -1457,7 +1457,7 @@ def store_new_results(data_to_insert):
                             update_query = """
                                 UPDATE athletes
                                 SET last_event_date = %s
-                                WHERE IFNULL(last_event_date, '0000-01-01') < %s
+                                WHERE (last_event_date IS NULL OR last_event_date < %s)
                                 AND full_name = %s
                                 """
 
