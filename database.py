@@ -46,13 +46,14 @@ def calc_average(full_name, event_date_dt):
     event_date = event_date_dt.strftime('%Y-%m-%d')
 
     query = """        
-        SELECT athletes.eligible, avg(results.race_points/events.ip) as avg_points
+        SELECT athletes.eligible,
+            avg(CAST(results.race_points AS NUMERIC) / events.ip) as avg_points
         FROM results
         INNER JOIN events ON results.race_code = events.short_desc
         INNER JOIN athletes ON results.full_name = athletes.full_name
         WHERE athletes.full_name = %s
             and events.date between %s and %s
-            and results.race_points > 10
+            and CAST(results.race_points AS NUMERIC) > 10
         GROUP BY athletes.eligible
         """
     connection.autocommit = True
@@ -95,45 +96,33 @@ def check_database():
 def confirm_discipline(year):
     with connection.cursor() as cursor:
         query = """
-            WITH winning_times AS (
-            SELECT
-                race_code
-                ,CASE 
-                    WHEN CHAR_LENGTH(winning_time) = 8 THEN winning_time 
-                    WHEN CHAR_LENGTH(winning_time) = 7 THEN winning_time 
-                    WHEN CHAR_LENGTH(winning_time) = 15 THEN substr(winning_time,1,8) 
-                    ELSE SUBSTR(winning_time, 12, 8) 
-                END as winning_time
-            from
-            (
-            SELECT 
-                race_code, 
-                MIN(race_time) AS winning_time
-            FROM results
-            WHERE 
-                race_time <> '00:00:00'
-            GROUP BY race_code
-            HAVING winning_time <> '00:00:00'
-            ) temp
+            WITH normalized_race_times AS (
+                SELECT
+                    race_code,
+                    CASE
+                        WHEN CHAR_LENGTH(race_time) = 15 THEN SUBSTRING(race_time, 1, 8)
+                        WHEN CHAR_LENGTH(race_time) = 19 THEN SUBSTRING(race_time, 12, 8)
+                        ELSE race_time
+                    END AS race_time
+                FROM results
             ),
-            winning_times_compared AS (
-            SELECT
-                race_code,
-                winning_time,
-                CASE
-                WHEN TIME_TO_SEC(TIMEDIFF('1970-01-01 00:23:00', '1970-01-01 ' || winning_time)) > 0 THEN 1
-                ELSE 0
-                END AS is_sprint
-            FROM winning_times
+            winning_times AS (
+                SELECT
+                    race_code,
+                    MIN(race_time::time) AS winning_time
+                FROM normalized_race_times
+                WHERE race_time <> '00:00:00'
+                    AND race_time ~ '^[0-9]{1,2}:[0-9]{2}:[0-9]{2}$'
+                GROUP BY race_code
             )
             UPDATE events
             SET discipline = 'Sprint'
             WHERE short_desc IN (
-            SELECT race_code 
-            FROM winning_times_compared 
-            WHERE is_sprint = 1
+                SELECT race_code
+                FROM winning_times
+                WHERE winning_time < TIME '00:23:00'
             )
-            and EXTRACT(YEAR FROM date)::integer = %s
+            AND EXTRACT(YEAR FROM date)::integer = %s
         """
         cursor.execute(query, (year,))
         connection.commit()
@@ -242,17 +231,25 @@ def insert_event_statistics(event_id, event_stats):
 
 
 def insert_new_results(race_times):
-    new_result_data = [
-        (
+    new_result_data = []
+    for result in race_times:
+        race_points = result['race_points']
+        formatted_race_points = (
+            format(race_points, ".3f") if race_points is not None else None
+        )
+        if formatted_race_points is not None and len(formatted_race_points) > 8:
+            raise ValueError(
+                f"Race points for {result['full_name']} exceed the results column limit: "
+                f"{formatted_race_points}"
+            )
+        new_result_data.append((
             result['race_code'],
             result['place'],
             result['full_name'],
             result['race_time'],
-            result['race_points'],
-            result['race_points']  #additional column for race_points_static
-        )
-        for result in race_times
-    ]
+            formatted_race_points,
+            formatted_race_points  # additional column for race_points_static
+        ))
     #print(new_result_data)
     store_new_results(new_result_data)
 
@@ -334,13 +331,13 @@ def load_unmatched_athletes():
 def load_aus_scores(mylist, start_date, end_date):
     aus_stats_query = """
         SELECT 
-            avg(race_points) as mp,
-            stddev(race_points) as sp
+            avg(CAST(results.race_points AS NUMERIC)) as mp,
+            stddev(CAST(results.race_points AS NUMERIC)) as sp
         FROM results 
         INNER JOIN events ON results.race_code = events.short_desc 
         WHERE events.short_file <> 'WRE' 
         AND events.date between %s and %s
-        AND race_points > 10
+        AND CAST(results.race_points AS NUMERIC) > 10
         AND LOWER(%s) = events.list
         and full_name in
         (
@@ -349,7 +346,7 @@ def load_aus_scores(mylist, start_date, end_date):
             INNER JOIN events ON results.race_code = events.short_desc 
             WHERE events.short_file = 'WRE' 
             AND events.date between %s and %s
-            AND race_points > 10
+            AND CAST(results.race_points AS NUMERIC) > 10
             AND LOWER(%s) = events.list
         )
         """
@@ -367,13 +364,13 @@ def load_aus_scores(mylist, start_date, end_date):
 def load_aus_scores_aus(mylist, start_date, end_date):
     aus_stats_query = """
         SELECT 
-            avg(race_points) as mp,
-            stddev(race_points) as sp
+            avg(CAST(results.race_points AS NUMERIC)) as mp,
+            stddev(CAST(results.race_points AS NUMERIC)) as sp
         FROM results 
         INNER JOIN events ON results.race_code = events.short_desc 
         WHERE events.short_file <> 'WRE' 
         AND events.date between %s and %s
-        AND race_points > 10
+        AND CAST(results.race_points AS NUMERIC) > 10
         AND LOWER(%s) = events.list
         """
     connection.autocommit = True
@@ -396,7 +393,7 @@ def load_wre_scores(mylist, start_date, end_date):
         INNER JOIN events ON results.race_code = events.short_desc 
         WHERE events.short_file = 'WRE' 
         AND events.date between %s and %s
-        AND race_points > 10
+        AND CAST(results.race_points AS NUMERIC) > 10
         AND LOWER(%s) = events.list
         """
 
@@ -409,13 +406,13 @@ def load_wre_scores(mylist, start_date, end_date):
     # get wre stats for the list in the date range
     wre_stats_query = """
         SELECT 
-            avg(race_points) as mp,
-            stddev(race_points) as sp
+            avg(CAST(results.race_points AS NUMERIC)) as mp,
+            stddev(CAST(results.race_points AS NUMERIC)) as sp
         FROM results 
         INNER JOIN events ON results.race_code = events.short_desc 
         WHERE events.short_file = 'WRE' 
         AND events.date between %s and %s
-        AND race_points > 10
+        AND CAST(results.race_points AS NUMERIC) > 10
         AND LOWER(%s) = events.list
         """
 
@@ -917,25 +914,26 @@ def recalibrate_aus_scores(mylist, start_date_dt, end_date_dt, wre_mp, wre_sp, a
                 SELECT 
                     results.id AS myid,
                     results.full_name,
-                    results.race_points,
+                    CAST(results.race_points AS NUMERIC) AS race_points,
                     -- update the avg_a, stddev_a, stddev_wr, avg_wr  
                     -- (results.race_points - int(aus_mp)) / aus_sp * wre_sp + wre_mp AS new_points
                     GREATEST(
-                        (results.race_points - CAST(%s AS FLOAT)) / CAST(%s AS FLOAT) * CAST(%s AS FLOAT) + CAST(%s AS FLOAT),
+                        (CAST(results.race_points AS NUMERIC) - CAST(%s AS NUMERIC)) / CAST(%s AS NUMERIC) * CAST(%s AS NUMERIC) + CAST(%s AS NUMERIC),
                         10
                     ) AS new_points
                 FROM results
                 INNER JOIN events
                     ON results.race_code = events.short_desc
                 WHERE 
-                    race_points > 10 
+                    CAST(results.race_points AS NUMERIC) > 10
                     AND short_file <> 'WRE'
                     AND lower(list) = %s
                     AND events.date between %s and %s
             )
             UPDATE results
-            INNER JOIN temp ON results.id = temp.myid
-            SET results.race_points = temp.new_points
+            SET race_points = ROUND(temp.new_points, 3)::varchar
+            FROM temp
+            WHERE results.id = temp.myid
         """
         cursor.execute(update_query, (aus_mp, aus_sp, wre_sp, wre_mp, mylist, start_date, end_date )) 
         connection.commit() 

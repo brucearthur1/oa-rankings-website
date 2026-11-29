@@ -48,7 +48,7 @@ def calculate_race_rankings(race_code):
             eligible, average = calc_average(competitor['full_name'], event['date'])
             #print(f"name {competitor['full_name']}, eligible {eligible}, average {average} ")
             competitor['eligible'] = eligible
-            competitor['average'] = average
+            competitor['average'] = float(average) if average is not None else None
 
         # calculate race statistics
         print(f"enhancement_factor {enhancement_factor}")
