@@ -967,7 +967,7 @@ def reload_age_records():
                                 ag.age_adjustment,
                                 ROW_NUMBER() OVER (
                                     PARTITION BY ag.age, rh.discipline, rh.list 
-                                    ORDER BY rh.ranking_points DESC
+                                    ORDER BY rh.ranking_points::numeric DESC
                                 ) AS my_rank
                             FROM ranking_history rh
                             INNER JOIN athletes a 
@@ -975,7 +975,7 @@ def reload_age_records():
                             INNER JOIN age_grades ag 
                                 ON ag.gender = a.gender 
                                 AND ag.age = EXTRACT(YEAR FROM rh.snapshot_date)::integer - a.yob
-                            WHERE rh.ranking_points > (3500 * ag.age_adjustment ) 
+                            WHERE rh.ranking_points::numeric > (3500::numeric * ag.age_adjustment::numeric)
                                 AND EXTRACT(YEAR FROM rh.snapshot_date)::integer > a.yob
                         )
                         SELECT 
@@ -984,7 +984,7 @@ def reload_age_records():
                             discipline,
                             athlete_id,
                             full_name,
-                            ranking_points,
+                            ranking_points::double precision AS ranking_points,
                             age_adjustment,
                             snapshot_date
                         FROM RankedData
@@ -1326,7 +1326,7 @@ def store_ranking_in_db(final_aggregated_athletes, ranking_date):
                     athlete['athlete_id'],
                     athlete['full_name'],
                     athlete['race_points_rank'],
-                    athlete['sum_top_5_race_points']
+                    f"{athlete['sum_top_5_race_points']:.3f}"
                 ))
 
         # Perform bulk insert
